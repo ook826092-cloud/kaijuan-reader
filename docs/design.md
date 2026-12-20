@@ -31,3 +31,7 @@
 ## 细节下限
 触摸目标不小于 44px；按压有缩放反馈；空状态有图标、标题、动作；
 深色是真深色；间距 4 的倍数对齐；图标 lucide 同一线宽。
+
+## 设计参考库
+
+2026-12-20 起 UI 参考 awesome-design-md（VoltAgent，MIT）：本地克隆 ~/workspace/references/awesome-design-md，Apple 设计语言存 docs/apple-design-reference.md。改 UI 前先读对应品牌 DESIGN.md 的颜色语义、字体层级、间距与 Do/Don't，不再凭感觉配色排版。
