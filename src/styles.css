@@ -112,3 +112,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 19p
 
 foliate-view::part(container) { background: var(--reader-bg, transparent); }
 .reader-host { background: var(--reader-bg, transparent); }
+.simple-scroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.simple-scroll::-webkit-scrollbar { display: none; }
+.simple-scroll.scrolled { overflow-y: auto; overflow-x: hidden; }
+.simple-article { height: 100%; column-width: calc(100vw - 44px); column-gap: 44px; text-align: justify; }
+.simple-scroll.scrolled .simple-article { height: auto; column-count: 1 !important; max-width: 720px; margin: 0 auto; }
+.simple-article p { margin: 0 0 0.55em; text-indent: var(--indent, 2em); }
+.simple-article img { max-width: 100%; height: auto; }
+.simple-article h1, .simple-article h2, .simple-article h3 { text-indent: 0; line-height: 1.45; }

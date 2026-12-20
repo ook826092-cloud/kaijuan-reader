@@ -3,7 +3,14 @@ import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline'
 import type { PageText } from './reflow'
 
 // worker 内联打包：单文件版、安卓壳、离线场景都不依赖外部文件
-pdfjs.GlobalWorkerOptions.workerPort = new PdfWorker()
+// file:// 下 blob worker 可能被拦，单文件版改走主线程 fake worker
+if (import.meta.env.VITE_SINGLE) {
+  // @ts-expect-error pdf worker module has no types
+  const pdfWorker = await import('pdfjs-dist/build/pdf.worker.min.mjs')
+  ;(globalThis as Record<string, unknown>).pdfjsWorker = pdfWorker
+} else {
+  pdfjs.GlobalWorkerOptions.workerPort = new PdfWorker()
+}
 export type PdfDoc = Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>
 
 export async function openPdf(blob: Blob): Promise<PdfDoc> {

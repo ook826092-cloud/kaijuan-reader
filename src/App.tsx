@@ -6,6 +6,7 @@ import { sampleBook } from './lib/sample'
 import { useSettings, THEMES } from './lib/settings'
 import Bookshelf from './components/Bookshelf'
 import FoliateReader from './components/FoliateReader'
+import SimpleReader from './components/SimpleReader'
 import PdfReader from './components/PdfReader'
 
 export default function App() {
@@ -88,8 +89,9 @@ export default function App() {
     if (current.format === 'pdf') {
       return <PdfReader book={current} onBack={back} onUpdate={updateCurrent} />
     }
+    const Reader = location.protocol === 'file:' ? SimpleReader : FoliateReader
     return (
-      <FoliateReader book={current} fileBlob={current.file} initialCfi={current.cfi}
+      <Reader book={current} fileBlob={current.file} initialCfi={current.cfi}
         onProgress={(cfi, fraction) => updateCurrent({ cfi, fraction })} onBack={back} />
     )
   }

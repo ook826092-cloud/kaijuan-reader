@@ -8,6 +8,7 @@ import { THEMES, useSettings } from '../lib/settings'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal, Minus, Plus } from 'lucide-react'
 import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } from './panels'
 import FoliateReader from './FoliateReader'
+import SimpleReader from './SimpleReader'
 
 type Panel = 'toc' | 'search' | 'bookmarks' | 'settings' | null
 const toToc = (items: OutlineItem[]): TocItem[] =>
@@ -97,8 +98,9 @@ export default function PdfReader({ book, onBack, onUpdate }: {
   }
 
   if (mode === 'reflow' && book.reflowBlob) {
+    const Reader = location.protocol === 'file:' ? SimpleReader : FoliateReader
     return (
-      <FoliateReader book={book} fileBlob={book.reflowBlob}
+      <Reader book={book} fileBlob={book.reflowBlob}
         initialCfi={book.reflowCfi}
         initialSection={book.reflowCfi ? undefined : Math.max(0, page - 1)}
         onProgress={(cfi, fraction, section) => {
