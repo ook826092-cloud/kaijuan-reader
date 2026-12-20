@@ -1,26 +1,41 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
-import type { BookRecord } from './lib/types'
-import { listBooks, putBook, deleteBook, kvGet, kvSet } from './lib/db'
-import { importFile } from './lib/importBook'
+import { Suspense, lazy, useEffect, useRef, useState, useCallback } from 'react'
+import type { BookMeta } from './lib/types'
+import { listBooks, putBook, putMeta, deleteBook, getBookFiles, kvGet, kvSet } from './lib/db'
 import { sampleBook } from './lib/sample'
 import { useSettings, THEMES } from './lib/settings'
 import Bookshelf from './components/Bookshelf'
-import FoliateReader from './components/FoliateReader'
-import SimpleReader from './components/SimpleReader'
-import PdfReader from './components/PdfReader'
+
+// 阅读器与 PDF 引擎按需加载：书架首屏不背 1.9MB 主包
+const FoliateReader = lazy(() => import('./components/FoliateReader'))
+const SimpleReader = lazy(() => import('./components/SimpleReader'))
+const PdfReader = lazy(() => import('./components/PdfReader'))
 
 export default function App() {
-  const [books, setBooks] = useState<BookRecord[]>([])
-  const [current, setCurrent] = useState<BookRecord | null>(null)
+  const [books, setBooks] = useState<BookMeta[]>([])
+  const [current, setCurrent] = useState<BookMeta | null>(null)
+  const [currentFile, setCurrentFile] = useState<Blob | null>(null)
   const [importing, setImporting] = useState('')
   const [ready, setReady] = useState(false)
   const saveTimer = useRef<number>(0)
+  const metaRef = useRef<BookMeta | null>(null)
   const loadSettings = useSettings(st => st.load)
   const themeName = useSettings(st => st.s.theme)
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) meta.setAttribute('content', current ? THEMES[themeName].bg : '#f5f5f7')
-  })
+  }, [current, themeName])
+
+  const openBook = useCallback(async (b: BookMeta) => {
+    const files = await getBookFiles(b.id)
+    if (!files?.file) { setImporting(`《${b.title}》文件已损坏，请删除后重新导入`); return }
+    const updated = { ...b, lastReadAt: Date.now() }
+    metaRef.current = updated
+    setCurrentFile(files.file)
+    setCurrent(updated)
+    void putMeta(updated)
+    void kvSet('lastView', 'reader')
+    void kvSet('lastBookId', b.id)
+  }, [])
 
   useEffect(() => {
     ;(async () => {
@@ -32,71 +47,73 @@ export default function App() {
         all = await listBooks()
       }
       setBooks(all)
-      // 恢复上次状态：上次在读就直接回到那本书那一页，在书架就停在书架
+      setReady(true)
       const lastView = await kvGet<string>('lastView')
       const lastId = await kvGet<string>('lastBookId')
       if (lastView === 'reader' && lastId) {
         const b = all.find(x => x.id === lastId)
-        if (b) setCurrent(b)
+        if (b) void openBook(b)
       }
-      setReady(true)
     })()
-  }, [loadSettings])
+  }, [loadSettings, openBook])
 
-  const persist = useCallback((book: BookRecord) => {
+  const back = useCallback(async () => {
     window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => { void putBook(book) }, 400)
-  }, [])
-
-  const open = (b: BookRecord) => {
-    const updated = { ...b, lastReadAt: Date.now() }
-    setCurrent(updated)
-    void putBook(updated)
-    void kvSet('lastView', 'reader')
-    void kvSet('lastBookId', b.id)
-  }
-  const back = async () => {
+    if (metaRef.current) await putMeta(metaRef.current)
+    metaRef.current = null
     setCurrent(null)
+    setCurrentFile(null)
     void kvSet('lastView', 'shelf')
     setBooks(await listBooks())
-  }
-  const onImport = async (files: FileList) => {
-    const list = [...files]
+  }, [])
+
+  const onImport = useCallback(async (files: FileList) => {
+    const list = [...files] // FileList 是活对象，input 清空即失效，必须先复制
+    setImporting('正在导入…')
+    const { importFile } = await import('./lib/importBook')
+    let failed = 0
     for (let i = 0; i < list.length; i++) {
       setImporting(`正在导入 ${list[i].name}（${i + 1}/${list.length}）`)
       try {
-        const rec = await importFile(list[i])
-        await putBook(rec)
+        await putBook(await importFile(list[i]))
       } catch (e) {
-        setImporting(`导入失败：${list[i].name} ${e instanceof Error ? e.message : ''}`)
-        await new Promise(r => setTimeout(r, 2200))
+        failed++
+        setImporting(`导入失败：${list[i].name}，${e instanceof Error ? e.message : '无法识别'}`)
+        await new Promise(r => setTimeout(r, 2600))
       }
     }
-    setImporting('')
+    setImporting(failed ? `${failed} 本导入失败，其余已上架` : '')
+    if (failed) window.setTimeout(() => setImporting(''), 3000)
     setBooks(await listBooks())
-  }
-  const updateCurrent = (patch: Partial<BookRecord>) => {
-    setCurrent(prev => {
-      if (!prev) return prev
-      const next = { ...prev, ...patch, lastReadAt: Date.now() }
-      persist(next)
-      return next
-    })
-  }
+  }, [])
 
-  if (!ready) return <div className="boot">开卷</div>
-  if (current) {
+  /** 进度更新只改 ref + 防抖写元数据小记录，不触发整树重渲染、不重写书本体 */
+  const updateCurrent = useCallback((patch: Partial<BookMeta>) => {
+    const cur = metaRef.current
+    if (!cur) return
+    metaRef.current = { ...cur, ...patch, lastReadAt: Date.now() }
+    window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      if (metaRef.current) void putMeta(metaRef.current)
+    }, 700)
+  }, [])
+
+  if (!ready) return <div className="boot"><span>开卷</span></div>
+  if (current && currentFile) {
+    const fallback = <div className="boot" style={{ background: THEMES[themeName].bg }}><span>开卷</span></div>
     if (current.format === 'pdf') {
-      return <PdfReader book={current} onBack={back} onUpdate={updateCurrent} />
+      return <Suspense fallback={fallback}><PdfReader book={current} fileBlob={currentFile} onBack={back} onUpdate={updateCurrent} /></Suspense>
     }
     const Reader = location.protocol === 'file:' ? SimpleReader : FoliateReader
     return (
-      <Reader book={current} fileBlob={current.file} initialCfi={current.cfi}
-        onProgress={(cfi, fraction) => updateCurrent({ cfi, fraction })} onBack={back} />
+      <Suspense fallback={fallback}>
+        <Reader book={current} fileBlob={currentFile} initialCfi={current.cfi}
+          onProgress={(cfi, fraction) => updateCurrent({ cfi, fraction })} onBack={back} />
+      </Suspense>
     )
   }
   return (
-    <Bookshelf books={books} importing={importing} onImport={onImport} onOpen={open}
+    <Bookshelf books={books} importing={importing} onImport={onImport} onOpen={b => void openBook(b)}
       onDelete={async b => { await deleteBook(b.id); setBooks(await listBooks()) }} />
   )
 }

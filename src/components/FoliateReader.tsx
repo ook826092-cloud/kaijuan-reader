@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import 'foliate-js/view.js'
-import type { BookRecord, Bookmark, TocItem } from '../lib/types'
+import type { BookMeta, Bookmark, TocItem } from '../lib/types'
 import { bookCss, THEMES, useSettings } from '../lib/settings'
 import { listBookmarks, putBookmark, deleteBookmark } from '../lib/db'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal } from 'lucide-react'
@@ -9,7 +9,7 @@ import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } 
 type Panel = 'toc' | 'search' | 'bookmarks' | 'settings' | null
 
 export default function FoliateReader({ book, fileBlob, initialCfi, initialSection, onProgress, onBack, modeSwitch }: {
-  book: BookRecord
+  book: BookMeta
   fileBlob: Blob
   initialCfi?: string
   initialSection?: number
@@ -50,8 +50,9 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
       const d = e.detail
       const frac = d.fraction ?? 0
       stateRef.current = { cfi: d.cfi ?? '', fraction: frac, chapter: d.tocItem?.label ?? '' }
-      setFraction(frac)
-      setChapter(d.tocItem?.label ?? '')
+      setFraction(prev => Math.abs(prev - frac) > 0.0005 ? frac : prev)
+      const label = d.tocItem?.label ?? ''
+      setChapter(prev => prev === label ? prev : label)
       onProgress(d.cfi ?? '', frac, d.index ?? 0)
     })
     view.addEventListener('load', (e: CustomEvent) => {
@@ -179,8 +180,8 @@ function applySettings(view: any, s: ReturnType<typeof useSettings.getState>['s'
   const r = view.renderer
   if (!r) return
   r.setAttribute('flow', s.flow)
-  r.setAttribute('margin', String(Math.round(s.margin * 1.6)))
+  r.setAttribute('margin', String(Math.round(s.margin * 0.85)))
   r.setAttribute('gap', s.margin + 'px')
-  r.setAttribute('max-inline-size', '720px')
+  r.setAttribute('max-inline-size', '9999px')
   r.setStyles?.(bookCss(s))
 }

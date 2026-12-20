@@ -11,7 +11,7 @@ const results = []
 const check = (name, ok, extra = '') => { results.push({ name, ok, extra }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${extra}`) }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { stdio: 'ignore' })
+const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort', '--bypass-lock'], { stdio: 'ignore' })
 await sleep(2500)
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox'] })
 const page = await browser.newPage()

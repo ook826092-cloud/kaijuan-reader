@@ -35,11 +35,11 @@ npx cap sync android
 cd android && ./gradlew assembleDebug
 ```
 
-没有 SDK 也可以走 GitHub Actions：推送后 workflow 自动构建 web、跑测试，并编译 debug APK 作为 artifact 上传，下载后直接装到手机（debug 签名，正式发布需换 release 签名）。
+没有 SDK 也可以走 GitHub Actions：推送后 workflow 自动构建 web、跑测试，并编译 debug APK 作为 artifact 上传；release 签名包走手动 workflow（签名密钥经 Actions secrets 注入，不进仓库）。
 
 ## 已知限制
 
-- v0.1，名字「开卷」是暂名
+- v0.2.0，名字「开卷」是暂名；更新见 CHANGELOG.md
 - PDF 重排靠文本层启发式，复杂双栏、公式、表格会乱；扫描版无文本层不能重排（OCR 在后续计划）
 - 听书、云同步、批注高亮还没做
 - 书只存在本机 IndexedDB，卸载应用或清数据会丢书

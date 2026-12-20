@@ -1,8 +1,6 @@
-import { makeBook } from 'foliate-js/view.js'
 import type { BookRecord } from './types'
 import { cleanTitle, decodeText, splitChapters } from './txt'
 import { buildEpub } from './epubBuild'
-import { openPdf, pdfCover } from './pdf'
 
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 function metaText(v: unknown): string {
@@ -22,6 +20,7 @@ export async function importFile(file: File): Promise<BookRecord> {
   const isZip = head[0] === 0x50 && head[1] === 0x4b
   const base = { id: uid(), addedAt: Date.now(), lastReadAt: Date.now(), fraction: 0 }
   if (isPdf) {
+    const { openPdf, pdfCover } = await import('./pdf')
     const doc = await openPdf(file)
     const meta = await doc.getMetadata().catch(() => null)
     const info = (meta?.info ?? {}) as Record<string, unknown>
@@ -36,13 +35,14 @@ export async function importFile(file: File): Promise<BookRecord> {
     return rec
   }
   if (isZip) {
+    const { makeBook } = await import('foliate-js/view.js')
     const book = await makeBook(file)
     const cover = await book.getCover?.().catch(() => undefined)
     return {
       ...base, format: 'epub', file,
       title: metaText(book.metadata?.title) || cleanTitle(file.name),
       author: metaText(book.metadata?.author),
-      cover: cover ?? undefined,
+      cover: cover ? await shrinkCover(cover) : undefined,
     }
   }
   // 其余按文本处理（扩展名宽容：怪后缀也认内容）
@@ -51,4 +51,20 @@ export async function importFile(file: File): Promise<BookRecord> {
   const title = cleanTitle(file.name)
   const epub = buildEpub(title, '', splitChapters(text))
   return { ...base, format: 'txt', file: epub, title, author: '' }
+}
+
+/** 封面缩到书架尺寸再存：原图几 MB 解码是书架卡顿大头 */
+async function shrinkCover(blob: Blob): Promise<Blob> {
+  try {
+    if (blob.size < 90_000) return blob
+    const bmp = await createImageBitmap(blob)
+    const scale = Math.min(1, 360 / bmp.width)
+    if (scale >= 1) return blob
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bmp.width * scale)
+    canvas.height = Math.round(bmp.height * scale)
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+    bmp.close()
+    return await new Promise<Blob>(r => canvas.toBlob(b => r(b ?? blob), 'image/jpeg', 0.85))
+  } catch { return blob }
 }

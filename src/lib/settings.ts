@@ -28,14 +28,16 @@ export function bookCss(s: Settings): string {
     html { background: ${t.bg} !important; }
     body { background: ${t.bg} !important; color: ${t.fg} !important;
       font-family: ${FONTS[s.font].stack} !important;
-      font-size: ${s.fontSize}px !important; line-height: ${s.lineHeight} !important;
+      font-size: ${s.fontSize}px !important; line-height: ${s.lineHeight} !important; margin: 0 !important; padding: 0 !important;
       text-align: justify; }
+    p, div, section, article { max-width: none !important; }
     p { margin: 0 0 0.55em 0 !important; ${s.indent ? 'text-indent: 2em;' : 'text-indent: 0;'} }
     h1,h2,h3,h4 { color: ${t.fg} !important; line-height: 1.45; text-indent: 0; }
     a { color: #0071e3 !important; }
     img { max-width: 100% !important; height: auto !important; }
   `
 }
+let saveT = 0
 interface Store { s: Settings; loaded: boolean; load: () => Promise<void>; update: (p: Partial<Settings>) => void }
 export const useSettings = create<Store>((set, get) => ({
   s: defaultSettings, loaded: false,
@@ -46,6 +48,7 @@ export const useSettings = create<Store>((set, get) => ({
   update: (p) => {
     const s = { ...get().s, ...p }
     set({ s })
-    void kvSet('settings', s)
+    window.clearTimeout(saveT)
+    saveT = window.setTimeout(() => void kvSet('settings', s), 350)
   },
 }))

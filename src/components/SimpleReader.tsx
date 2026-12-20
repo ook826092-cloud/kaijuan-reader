@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { unzipSync, strFromU8 } from 'fflate'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal } from 'lucide-react'
-import type { BookRecord, Bookmark, TocItem } from '../lib/types'
+import type { BookMeta, Bookmark, TocItem } from '../lib/types'
 import { THEMES, FONTS, useSettings } from '../lib/settings'
 import { listBookmarks, putBookmark, deleteBookmark } from '../lib/db'
 import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } from './panels'
@@ -60,7 +60,7 @@ async function parseEpub(blob: Blob): Promise<{ sections: Section[]; toc: TocIte
 }
 
 export default function SimpleReader({ book, fileBlob, initialCfi, initialSection, onProgress, onBack, modeSwitch }: {
-  book: BookRecord; fileBlob: Blob; initialCfi?: string; initialSection?: number
+  book: BookMeta; fileBlob: Blob; initialCfi?: string; initialSection?: number
   onProgress: (cfi: string, fraction: number, section: number) => void
   onBack: () => void; modeSwitch?: React.ReactNode
 }) {

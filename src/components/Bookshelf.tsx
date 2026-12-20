@@ -1,60 +1,79 @@
-import { useEffect, useRef, useState } from 'react'
-import { BookOpen, LibraryBig, Search, Plus, MoreHorizontal, X } from 'lucide-react'
-import type { BookRecord } from '../lib/types'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { BookOpen, LibraryBig, Search, Plus, MoreHorizontal, X, ChevronRight } from 'lucide-react'
+import type { BookMeta } from '../lib/types'
+import { getCover } from '../lib/db'
 
-function Cover({ book, large }: { book: BookRecord; large?: boolean }) {
-  const [url, setUrl] = useState('')
-  useEffect(() => {
-    if (!book.cover) return
-    const u = URL.createObjectURL(book.cover)
-    setUrl(u)
-    return () => URL.revokeObjectURL(u)
-  }, [book.cover])
-  return (
-    <span className={'cover-wrap' + (large ? ' large' : '')}>
-      {url
-        ? <img className="cover-img" src={url} alt="" />
-        : <span className="cover-fallback" style={{ background: fallbackColor(book.title) }}><span className="cover-title">{book.title}</span>
-            {book.author && <span className="cover-author">{book.author}</span>}</span>}
-    </span>
-  )
+// 封面 objectURL 全局缓存：切标签/滚动不重复解码
+const coverCache = new Map<string, Promise<string>>()
+function coverUrl(book: BookMeta): Promise<string> {
+  let p = coverCache.get(book.id)
+  if (!p) {
+    p = book.hasCover
+      ? getCover(book.id).then(b => (b ? URL.createObjectURL(b) : '')).catch(() => '')
+      : Promise.resolve('')
+    coverCache.set(book.id, p)
+  }
+  return p
 }
 
-const FALLBACK_COLORS = ['#2c2c2e', '#1f3a3d', '#3d2c35', '#26324d', '#37402c', '#4a3226']
+const Cover = memo(function Cover({ book }: { book: BookMeta }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let live = true
+    void coverUrl(book).then(u => { if (live) setUrl(u) })
+    return () => { live = false }
+  }, [book])
+  return (
+    <span className="cover-wrap">
+      {url
+        ? <img className="cover-img" src={url} alt="" loading="lazy" decoding="async" draggable={false} />
+        : <span className="cover-fallback" style={{ background: fallbackColor(book.title) }}>
+            <span className="cover-title">{book.title}</span>
+            {book.author && <span className="cover-author">{book.author}</span>}
+          </span>}
+    </span>
+  )
+})
+
+const FALLBACK_COLORS = ['#232326', '#173a3d', '#3a2430', '#1f2c4d', '#2e3a24', '#45301f', '#33254d', '#123c33']
 function fallbackColor(title: string) {
   let h = 0
   for (const ch of title) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   return FALLBACK_COLORS[h % FALLBACK_COLORS.length]
 }
+const fmtLabel = (b: BookMeta) => b.format === 'pdf' ? `PDF${b.pageCount ? ` · ${b.pageCount} 页` : ''}` : b.format === 'txt' ? 'TXT' : 'EPUB'
+const pct = (b: BookMeta) => Math.round(b.fraction * 100)
 
 type Tab = 'reading' | 'library' | 'search'
 
 export default function Bookshelf({ books, importing, onImport, onOpen, onDelete }: {
-  books: BookRecord[]; importing: string
-  onImport: (files: FileList) => void; onOpen: (b: BookRecord) => void; onDelete: (b: BookRecord) => void
+  books: BookMeta[]; importing: string
+  onImport: (files: FileList) => void; onOpen: (b: BookMeta) => void; onDelete: (b: BookMeta) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [menuId, setMenuId] = useState('')
   const [query, setQuery] = useState('')
-  const inProgress = books.filter(b => b.fraction > 0.001 && b.fraction < 0.995)
+  const inProgress = useMemo(() => books.filter(b => b.fraction > 0.001 && b.fraction < 0.995), [books])
   const [tab, setTab] = useState<Tab>(inProgress.length ? 'reading' : 'library')
   const recent = inProgress[0] ?? books[0]
-  const filtered = query.trim()
-    ? books.filter(b => (b.title + b.author).toLowerCase().includes(query.trim().toLowerCase()))
-    : books
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return q ? books.filter(b => (b.title + b.author).toLowerCase().includes(q)) : books
+  }, [books, query])
+  const pick = () => inputRef.current?.click()
 
-  const bookCell = (b: BookRecord) => (
+  const bookCell = (b: BookMeta) => (
     <div key={b.id} className="book-cell">
       <button className="book-main" onClick={() => onOpen(b)}>
         <Cover book={b} />
-        {b.fraction > 0.001 && (
-          <span className="progress-line"><span style={{ width: Math.round(b.fraction * 100) + '%' }} /></span>
-        )}
         <span className="book-title">{b.title}</span>
-        <span className="book-author">{b.author || ' '}</span>
+        <span className="book-author">{b.author || fmtLabel(b)}</span>
+        {b.fraction > 0.001 && (
+          <span className="progress-line"><span style={{ width: pct(b) + '%' }} /></span>
+        )}
       </button>
       <button className="book-menu-btn" aria-label="书籍操作"
-        onClick={() => setMenuId(menuId === b.id ? '' : b.id)}><MoreHorizontal size={17} /></button>
+        onClick={() => setMenuId(menuId === b.id ? '' : b.id)}><MoreHorizontal size={15} strokeWidth={2.2} /></button>
       {menuId === b.id && (
         <div className="book-menu">
           <button onClick={() => { setMenuId(''); onOpen(b) }}>打开</button>
@@ -64,78 +83,111 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
     </div>
   )
 
+  const listRow = (b: BookMeta) => (
+    <button key={b.id} className="list-row" onClick={() => onOpen(b)}>
+      <span className="list-cover"><Cover book={b} /></span>
+      <span className="list-info">
+        <span className="list-title">{b.title}</span>
+        <span className="list-meta">{[b.author, fmtLabel(b)].filter(Boolean).join(' · ')}</span>
+        {b.fraction > 0.001
+          ? <span className="list-progress"><span className="progress-line"><span style={{ width: pct(b) + '%' }} /></span><em>已读 {pct(b)}%</em></span>
+          : <span className="list-meta dim">未读</span>}
+      </span>
+      <ChevronRight size={17} className="list-chev" />
+    </button>
+  )
+
   return (
     <div className="shelf">
       <input ref={inputRef} type="file" multiple hidden accept=".epub,.txt,.pdf,*/*"
         onChange={e => { if (e.target.files?.length) onImport(e.target.files); e.target.value = '' }} />
+      {importing && <div className="import-toast" role="status">{importing}</div>}
 
       {tab === 'reading' && (
-        <>
-          <header className="shelf-head"><h1>阅读中</h1></header>
-          {importing && <p className="importing">{importing}</p>}
+        <div className="tab-page" key="reading">
+          <header className="shelf-head">
+            <div><h1>阅读中</h1><p className="head-sub">{books.length ? `书库共 ${books.length} 本` : '开卷有益'}</p></div>
+            <button className="head-icon-btn" aria-label="导入书籍" onClick={pick}><Plus size={21} strokeWidth={2} /></button>
+          </header>
           {recent ? (
             <>
-              <section className="hero">
-                <button className="hero-cover" onClick={() => onOpen(recent)}><Cover book={recent} large /></button>
+              <section className="hero" onClick={() => onOpen(recent)} role="button" tabIndex={0}
+                onKeyDown={e => e.key === 'Enter' && onOpen(recent)}>
+                <span className="hero-cover"><Cover book={recent} /></span>
                 <div className="hero-info">
-                  <p className="hero-kicker">{recent.fraction > 0.001 ? '继续阅读' : '最近添加'}</p>
+                  <p className="hero-kicker">{recent.fraction > 0.001 ? '上次读到' : '最近添加'}</p>
                   <h2>{recent.title}</h2>
-                  {recent.author && <p className="hero-author">{recent.author}</p>}
+                  <p className="hero-author">{[recent.author, fmtLabel(recent)].filter(Boolean).join(' · ')}</p>
                   {recent.fraction > 0.001 && (
-                    <>
-                      <span className="progress-line hero-progress"><span style={{ width: Math.round(recent.fraction * 100) + '%' }} /></span>
-                      <p className="hero-pct">已读 {Math.round(recent.fraction * 100)}%</p>
-                    </>
+                    <span className="hero-progress">
+                      <span className="progress-line"><span style={{ width: pct(recent) + '%' }} /></span>
+                      <em>{pct(recent)}%</em>
+                    </span>
                   )}
-                  <button className="continue-btn" onClick={() => onOpen(recent)}>
-                    {recent.fraction > 0.001 ? '继续阅读' : '开始阅读'}
-                  </button>
+                  <span className="continue-btn">{recent.fraction > 0.001 ? '继续阅读' : '开始阅读'}</span>
                 </div>
               </section>
+              {inProgress.length > 1 && (
+                <>
+                  <h3 className="section-title">还在读</h3>
+                  <div className="list-card">{inProgress.slice(1, 6).map(listRow)}</div>
+                </>
+              )}
               {books.length > 1 && (
                 <>
                   <h3 className="section-title">最近阅读</h3>
-                  <div className="recent-row">{books.slice(0, 8).map(b => (
+                  <div className="recent-row">{books.slice(0, 10).map(b => (
                     <button key={b.id} className="recent-item" onClick={() => onOpen(b)}>
                       <Cover book={b} /><span>{b.title}</span>
                     </button>
                   ))}</div>
                 </>
               )}
+              <button className="import-banner" onClick={pick}>
+                <span className="import-banner-icon"><Plus size={20} strokeWidth={2} /></span>
+                <span className="import-banner-text"><strong>导入书籍</strong><small>EPUB、TXT、PDF，存在这台设备上</small></span>
+                <ChevronRight size={17} className="list-chev" />
+              </button>
             </>
           ) : (
             <div className="shelf-empty">
               <span className="empty-badge"><BookOpen size={30} strokeWidth={1.4} /></span>
-              <p className="empty-big">还没有在读的书</p>
-              <p>去书库导入一本，读到哪里都会记着。</p>
-              <button className="continue-btn" onClick={() => setTab('library')}>去书库</button>
+              <p className="empty-big">还没有书</p>
+              <p>导入一本 EPUB、TXT 或 PDF，<br />读到哪里都会记着。</p>
+              <button className="continue-btn" onClick={pick}>导入书籍</button>
             </div>
           )}
-        </>
+        </div>
       )}
 
       {tab === 'library' && (
-        <>
+        <div className="tab-page" key="library">
           <header className="shelf-head">
-            <h1>书库</h1>
-            <button className="head-icon-btn" aria-label="导入书籍" onClick={() => inputRef.current?.click()}>
-              <Plus size={22} strokeWidth={1.9} />
-            </button>
+            <div><h1>书库</h1><p className="head-sub">{books.length} 本 · 按最近阅读排序</p></div>
+            <button className="head-icon-btn" aria-label="导入书籍" onClick={pick}><Plus size={21} strokeWidth={2} /></button>
           </header>
-          {importing && <p className="importing">{importing}</p>}
-          <main className="book-grid">
-            {books.map(bookCell)}
-            <button className="import-tile" onClick={() => inputRef.current?.click()}>
-              <span className="import-tile-box"><Plus size={26} strokeWidth={1.5} /></span>
-              <span>导入书籍</span>
-            </button>
-          </main>
-        </>
+          {books.length ? (
+            <main className="book-grid">
+              {books.map(bookCell)}
+              <button className="import-tile" onClick={pick}>
+                <span className="import-tile-box"><span className="import-plus"><Plus size={22} strokeWidth={2} /></span></span>
+                <span>导入书籍</span>
+              </button>
+            </main>
+          ) : (
+            <div className="shelf-empty">
+              <span className="empty-badge"><LibraryBig size={30} strokeWidth={1.4} /></span>
+              <p className="empty-big">书库是空的</p>
+              <p>把书放进来，这里就是你的书架。</p>
+              <button className="continue-btn" onClick={pick}>导入书籍</button>
+            </div>
+          )}
+        </div>
       )}
 
       {tab === 'search' && (
-        <>
-          <header className="shelf-head"><h1>搜索</h1></header>
+        <div className="tab-page" key="search">
+          <header className="shelf-head"><div><h1>搜索</h1><p className="head-sub">按书名或作者找书</p></div></header>
           <div className="shelf-search">
             <Search size={18} />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="书名或作者" autoFocus />
@@ -143,8 +195,12 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
           </div>
           {query.trim() && !filtered.length
             ? <p className="empty-note center">没有找到「{query}」</p>
-            : <main className="book-grid">{filtered.map(bookCell)}</main>}
-        </>
+            : query.trim()
+              ? <main className="book-grid">{filtered.map(bookCell)}</main>
+              : books.length
+                ? <><h3 className="section-title">全部书籍</h3><div className="list-card">{books.map(listRow)}</div></>
+                : <p className="empty-note center">书库还没有书</p>}
+        </div>
       )}
 
       <nav className="tab-bar" aria-label="主导航">

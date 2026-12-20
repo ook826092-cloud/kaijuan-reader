@@ -6,6 +6,7 @@ import { THEMES, FONTS, useSettings, type ThemeName, type FontName } from '../li
 export function TocPanel({ toc, current, onGo, onClose }: {
   toc: TocItem[]; current?: string; onGo: (href: string) => void; onClose: () => void
 }) {
+  const [showAll, setShowAll] = useState(false)
   const render = (items: TocItem[], depth: number): React.ReactNode => items.map((it, i) => (
     <div key={depth + '-' + i}>
       <button className={'toc-item' + (current === it.label ? ' current' : '')}
@@ -18,7 +19,10 @@ export function TocPanel({ toc, current, onGo, onClose }: {
   return (
     <div className="drawer" role="dialog" aria-label="目录">
       <div className="drawer-head"><span>目录</span><button className="icon-btn" onClick={onClose} aria-label="关闭"><X size={20} strokeWidth={1.8} /></button></div>
-      <div className="drawer-body">{toc.length ? render(toc, 0) : <p className="empty-note">这本书没有目录</p>}</div>
+      <div className="drawer-body">{toc.length ? <>
+        {render(showAll ? toc : toc.slice(0, 200), 0)}
+        {!showAll && toc.length > 200 && <button className="more-btn" onClick={() => setShowAll(true)}>显示全部 {toc.length} 项</button>}
+      </> : <p className="empty-note">这本书没有目录</p>}</div>
     </div>
   )
 }
@@ -30,6 +34,7 @@ export function SearchPanel({ onSearch, onGo, onClose }: {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showAll, setShowAll] = useState(false)
   const run = async () => {
     if (!q.trim()) return
     setBusy(true); setHits(null)
@@ -46,12 +51,13 @@ export function SearchPanel({ onSearch, onGo, onClose }: {
       <div className="drawer-body">
         {hits === null && !busy && <p className="empty-note">输入词语，在全书中查找</p>}
         {hits !== null && hits.length === 0 && <p className="empty-note">没有找到「{q}」</p>}
-        {hits?.map((h, i) => (
+        {(showAll ? hits : hits?.slice(0, 60))?.map((h, i) => (
           <button key={i} className="hit-item" onClick={() => { onGo(h.target); onClose() }}>
             <span className="hit-label">{h.label}</span>
             <span className="hit-excerpt">{h.excerpt}</span>
           </button>
         ))}
+        {!showAll && hits && hits.length > 60 && <button className="more-btn" onClick={() => setShowAll(true)}>显示全部 {hits.length} 条</button>}
       </div>
     </div>
   )

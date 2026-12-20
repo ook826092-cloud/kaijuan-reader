@@ -12,7 +12,7 @@ function toLines(items: TextItem[]): Line[] {
     const last = lines[lines.length - 1]
     if (last && Math.abs(last.y - it.y) <= Math.max(2, it.fontSize * 0.4)) {
       const gap = it.x - last.x
-      last.text += (gap > it.fontSize * 1.2 && !last.text.endsWith(' ') ? ' ' : '') + it.str
+      last.text += (gap > it.fontSize * 2.6 ? ' | ' : gap > it.fontSize * 1.2 && !last.text.endsWith(' ') ? ' ' : '') + it.str
       last.x = it.x + it.width
       last.fontSize = Math.max(last.fontSize, it.fontSize)
     } else {

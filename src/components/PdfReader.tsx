@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import type { BookRecord, Bookmark, TocItem } from '../lib/types'
+import type { BookMeta, Bookmark, TocItem } from '../lib/types'
 import { openPdf, pdfOutline, extractPages, type PdfDoc, type OutlineItem } from '../lib/pdf'
 import { reflowPages } from '../lib/reflow'
 import { buildEpub } from '../lib/epubBuild'
-import { listBookmarks, putBookmark, deleteBookmark } from '../lib/db'
+import { listBookmarks, putBookmark, deleteBookmark, getBookFiles, putReflow } from '../lib/db'
 import { THEMES, useSettings } from '../lib/settings'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal, Minus, Plus } from 'lucide-react'
 import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } from './panels'
@@ -14,9 +14,11 @@ type Panel = 'toc' | 'search' | 'bookmarks' | 'settings' | null
 const toToc = (items: OutlineItem[]): TocItem[] =>
   items.map(i => ({ label: i.title, href: String(i.page), subitems: toToc(i.children) }))
 
-export default function PdfReader({ book, onBack, onUpdate }: {
-  book: BookRecord; onBack: () => void; onUpdate: (patch: Partial<BookRecord>) => void
+export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
+  book: BookMeta; fileBlob: Blob; onBack: () => void; onUpdate: (patch: Partial<BookMeta>) => void
 }) {
+  const [reflowBlob, setReflowBlob] = useState<Blob | null>(null)
+  useEffect(() => { void getBookFiles(book.id).then(f => setReflowBlob(f?.reflowBlob ?? null)) }, [book.id])
   const [mode, setMode] = useState<'original' | 'reflow'>(book.pdfMode ?? 'original')
   const [page, setPage] = useState(book.pdfPage ?? 1)
   const [zoom, setZoom] = useState(1)
@@ -36,7 +38,7 @@ export default function PdfReader({ book, onBack, onUpdate }: {
   useEffect(() => { listBookmarks(book.id).then(setBookmarks) }, [book.id])
   useEffect(() => {
     let cancelled = false
-    openPdf(book.file).then(async doc => {
+    openPdf(fileBlob).then(async doc => {
       if (cancelled) return
       docRef.current = doc
       setToc(toToc(await pdfOutline(doc)))
@@ -46,20 +48,26 @@ export default function PdfReader({ book, onBack, onUpdate }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id])
 
+  const renderTask = useRef<{ cancel: () => void } | null>(null)
   const renderPage = useCallback(async (doc: PdfDoc, n: number, z: number) => {
     const canvas = canvasRef.current, wrap = wrapRef.current
     if (!canvas || !wrap) return
+    renderTask.current?.cancel()
     const p = await doc.getPage(n)
     const base = p.getViewport({ scale: 1 })
     const fit = (wrap.clientWidth - 16) / base.width
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75)
     const viewport = p.getViewport({ scale: fit * z * dpr })
     canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height)
     canvas.style.width = (viewport.width / dpr) + 'px'
     canvas.style.height = (viewport.height / dpr) + 'px'
     const ctx = canvas.getContext('2d')!
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
-    await p.render({ canvas, canvasContext: ctx, viewport }).promise
+    const task = p.render({ canvas, canvasContext: ctx, viewport })
+    renderTask.current = task
+    try { await task.promise } catch { /* 被新渲染取消 */ }
+    // 空闲预取下一页，翻页少等一拍
+    if (n < doc.numPages) void doc.getPage(n + 1).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -73,7 +81,7 @@ export default function PdfReader({ book, onBack, onUpdate }: {
   }
 
   const switchReflow = async () => {
-    if (book.reflowBlob) {
+    if (reflowBlob) {
       setMode('reflow'); onUpdate({ pdfMode: 'reflow' }); return
     }
     const doc = docRef.current
@@ -88,8 +96,9 @@ export default function PdfReader({ book, onBack, onUpdate }: {
         return
       }
       const blob = buildEpub(book.title, book.author, chapters)
-      onUpdate({ reflowBlob: blob, pdfMode: 'reflow' })
-      book.reflowBlob = blob
+      await putReflow(book.id, blob)
+      setReflowBlob(blob)
+      onUpdate({ pdfMode: 'reflow' })
       setMode('reflow')
     } catch (e) {
       setExtracting('')
@@ -97,10 +106,10 @@ export default function PdfReader({ book, onBack, onUpdate }: {
     }
   }
 
-  if (mode === 'reflow' && book.reflowBlob) {
+  if (mode === 'reflow' && reflowBlob) {
     const Reader = location.protocol === 'file:' ? SimpleReader : FoliateReader
     return (
-      <Reader book={book} fileBlob={book.reflowBlob}
+      <Reader book={book} fileBlob={reflowBlob}
         initialCfi={book.reflowCfi}
         initialSection={book.reflowCfi ? undefined : Math.max(0, page - 1)}
         onProgress={(cfi, fraction, section) => {
@@ -145,10 +154,17 @@ export default function PdfReader({ book, onBack, onUpdate }: {
         onDoubleClick={() => setZoom(z => (z > 1.4 ? 1 : 2))}
         onTouchStart={e => { if (e.touches.length === 2) pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) }}
         onTouchMove={e => {
-          if (e.touches.length === 2 && pinchDist) {
+          if (e.touches.length === 2 && pinchDist && canvasRef.current) {
             const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
-            setZoom(z => Math.max(0.6, Math.min(4, z * (d / pinchDist))))
-            pinchDist = d
+            canvasRef.current.style.transform = `scale(${Math.max(0.6, Math.min(4, d / pinchDist))})`
+          }
+        }}
+        onTouchEnd={e => {
+          if (pinchDist && canvasRef.current) {
+            const m = /scale\(([\d.]+)\)/.exec(canvasRef.current.style.transform)
+            canvasRef.current.style.transform = ''
+            if (m) setZoom(z => Math.max(0.6, Math.min(4, +(z * Number(m[1])).toFixed(2))))
+            pinchDist = 0
           }
         }}>
         <canvas ref={canvasRef} className="pdf-canvas" />
