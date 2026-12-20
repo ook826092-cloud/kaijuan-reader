@@ -14,3 +14,4 @@ android/.gradle/
 android/local.properties
 docs/screenshots/
 *.tsbuildinfo
+dist-single/
