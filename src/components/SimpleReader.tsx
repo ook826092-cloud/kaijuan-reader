@@ -68,6 +68,7 @@ export default function SimpleReader({ book, fileBlob, initialCfi, initialSectio
   const [toc, setToc] = useState<TocItem[]>([])
   const [section, setSection] = useState(initialSection ?? 0)
   const [chrome, setChrome] = useState(false)
+  const hideTimer = useRef<number>(0)
   const [panel, setPanel] = useState<Panel>(null)
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [toast, setToast] = useState('')
@@ -130,7 +131,7 @@ export default function SimpleReader({ book, fileBlob, initialCfi, initialSectio
         onClick={e => {
           if ((e.target as Element).closest('a')) return
           const r = e.clientX / window.innerWidth
-          if (r < 0.3) pageTurn(-1); else if (r > 0.7) pageTurn(1); else setChrome(c => !c)
+          if (r < 0.3) pageTurn(-1); else if (r > 0.7) pageTurn(1); else setChrome(c => { if (!c) { window.clearTimeout(hideTimer.current); hideTimer.current = window.setTimeout(() => setChrome(false), 4500) } return !c })
         }}>
         <article className="simple-article" style={{
           fontFamily: FONTS[settings.font].stack, fontSize: settings.fontSize,
@@ -162,7 +163,7 @@ export default function SimpleReader({ book, fileBlob, initialCfi, initialSectio
         </nav>
       </footer>
       {panel && <div className="scrim" onClick={() => setPanel(null)} />}
-      {panel === 'toc' && <TocPanel toc={toc} current={chapter}
+      {panel === 'toc' && <TocPanel toc={toc} currentLabel={chapter}
         onGo={href => { const i = sections.findIndex(s => s.href === href); if (i >= 0) goSection(i) }}
         onClose={() => setPanel(null)} />}
       {panel === 'search' && <SearchPanel onSearch={search} onGo={t => goSection(Number(t))} onClose={() => setPanel(null)} />}

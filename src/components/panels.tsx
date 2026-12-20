@@ -6,7 +6,9 @@ import { THEMES, FONTS, useSettings, type ThemeName, type FontName } from '../li
 export function TocPanel({ toc, current, currentLabel, onGo, onClose }: {
   toc: TocItem[]; current?: string; currentLabel?: string; onGo: (href: string) => void; onClose: () => void
 }) {
-  const [showAll, setShowAll] = useState(false)
+  const flat = toc.flatMap(function walk(i: TocItem): TocItem[] { return [i, ...(i.subitems ?? []).flatMap(walk)] })
+  const curIdx = flat.findIndex(i => i.href === current || i.label === currentLabel)
+  const [showAll, setShowAll] = useState(curIdx >= 200)
   const bodyRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     bodyRef.current?.querySelector('[data-current="1"]')?.scrollIntoView({ block: 'center' })
@@ -38,11 +40,12 @@ export function SearchPanel({ onSearch, onGo, onClose }: {
 }) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
+  const [submitted, setSubmitted] = useState('')
   const [busy, setBusy] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const run = async () => {
     if (!q.trim()) return
-    setBusy(true); setHits(null)
+    setBusy(true); setHits(null); setSubmitted(q.trim())
     try { setHits(await onSearch(q.trim())) } finally { setBusy(false) }
   }
   return (
@@ -59,7 +62,7 @@ export function SearchPanel({ onSearch, onGo, onClose }: {
         {(showAll ? hits : hits?.slice(0, 60))?.map((h, i) => (
           <button key={i} className="hit-item" onClick={() => { onGo(h.target); onClose() }}>
             <span className="hit-label">{h.label}</span>
-            <span className="hit-excerpt">{highlight(h.excerpt, q.trim())}</span>
+            <span className="hit-excerpt">{highlight(h.excerpt, submitted)}</span>
           </button>
         ))}
         {!showAll && hits && hits.length > 60 && <button className="more-btn" onClick={() => setShowAll(true)}>显示全部 {hits.length} 条</button>}

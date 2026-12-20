@@ -24,6 +24,7 @@ export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
   const [dragPage, setDragPage] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
   const [chrome, setChrome] = useState(false)
+  const hideTimer = useRef<number>(0)
   const [panel, setPanel] = useState<Panel>(null)
   const [toc, setToc] = useState<TocItem[]>([])
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
@@ -150,7 +151,7 @@ export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
           const x = e.clientX
           if (x < w * 0.28) goPage(page - 1)
           else if (x > w * 0.72) goPage(page + 1)
-          else setChrome(c => !c)
+          else setChrome(c => { if (!c) { window.clearTimeout(hideTimer.current); hideTimer.current = window.setTimeout(() => setChrome(false), 4500) } return !c })
         }}
         onDoubleClick={() => setZoom(z => (z > 1.4 ? 1 : 2))}
         onTouchStart={e => { if (e.touches.length === 2) pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) }}
@@ -184,7 +185,9 @@ export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
           <button className="icon-btn" onClick={() => setZoom(z => Math.min(4, +(z + 0.25).toFixed(2)))} aria-label="放大"><Plus size={18} /></button>
           <input type="range" min={1} max={total} value={dragPage ?? page} aria-label="页码"
             onChange={e => setDragPage(Number(e.target.value))}
-            onPointerUp={e => { goPage(Number((e.target as HTMLInputElement).value)); setDragPage(null) }} />
+            onPointerUp={e => { goPage(Number((e.target as HTMLInputElement).value)); setDragPage(null) }}
+            onPointerCancel={() => setDragPage(null)}
+            onKeyUp={e => { goPage(Number((e.target as HTMLInputElement).value)); setDragPage(null) }} />
           <span>{dragPage ?? page}/{total}</span>
         </div>
         <nav className="reader-nav">
@@ -199,7 +202,7 @@ export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
         </nav>
       </footer>
       {panel && <div className="scrim" onClick={() => setPanel(null)} />}
-      {panel === 'toc' && <TocPanel toc={toc} onGo={href => goPage(Number(href))} onClose={() => setPanel(null)} />}
+      {panel === 'toc' && <TocPanel toc={toc} current={String(page)} onGo={href => goPage(Number(href))} onClose={() => setPanel(null)} />}
       {panel === 'search' && <SearchPanel onSearch={search} onGo={t => goPage(Number(t))} onClose={() => setPanel(null)} />}
       {panel === 'bookmarks' && <BookmarksPanel bookmarks={bookmarks}
         onGo={b => b.pdfPage && goPage(b.pdfPage)}

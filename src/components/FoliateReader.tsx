@@ -32,11 +32,6 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
   const hideTimer = useRef<number>(0)
   const stateRef = useRef({ cfi: initialCfi ?? '', fraction: 0, chapter: '' })
 
-  const pokeChrome = useCallback(() => {
-    setChrome(true)
-    window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(() => setChrome(false), 4000)
-  }, [])
 
   useEffect(() => { listBookmarks(book.id).then(setBookmarks) }, [book.id])
 
@@ -152,7 +147,7 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
         <div className="reader-title"><span>{book.title}</span><small style={{ color: theme.muted }}>{chapter}</small></div>
         {modeSwitch}
       </header>
-      <footer className={'reader-bar bottom' + (chrome ? ' show' : '')} style={{ background: theme.bg, borderColor: theme.line }}>
+      <footer onPointerDown={() => { window.clearTimeout(hideTimer.current); hideTimer.current = window.setTimeout(() => setChrome(false), 4500) }} className={'reader-bar bottom' + (chrome ? ' show' : '')} style={{ background: theme.bg, borderColor: theme.line }}>
         <div className="progress-row">
           <span>{Math.round(fraction * 100)}%</span>
           <input type="range" min={0} max={1000} value={Math.round(fraction * 1000)} aria-label="阅读进度"
