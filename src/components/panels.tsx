@@ -1,15 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { Bookmark, TocItem } from '../lib/types'
 import { THEMES, FONTS, useSettings, type ThemeName, type FontName } from '../lib/settings'
 
-export function TocPanel({ toc, current, onGo, onClose }: {
-  toc: TocItem[]; current?: string; onGo: (href: string) => void; onClose: () => void
+export function TocPanel({ toc, current, currentLabel, onGo, onClose }: {
+  toc: TocItem[]; current?: string; currentLabel?: string; onGo: (href: string) => void; onClose: () => void
 }) {
   const [showAll, setShowAll] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    bodyRef.current?.querySelector('[data-current="1"]')?.scrollIntoView({ block: 'center' })
+  }, [])
   const render = (items: TocItem[], depth: number): React.ReactNode => items.map((it, i) => (
     <div key={depth + '-' + i}>
-      <button className={'toc-item' + (current === it.label ? ' current' : '')}
+      <button data-current={current === it.href || currentLabel === it.label ? '1' : undefined}
+        className={'toc-item' + (current === it.href || currentLabel === it.label ? ' current' : '')}
         style={{ paddingLeft: 18 + depth * 18 }} onClick={() => { onGo(it.href); onClose() }}>
         {it.label}
       </button>
@@ -19,7 +24,7 @@ export function TocPanel({ toc, current, onGo, onClose }: {
   return (
     <div className="drawer" role="dialog" aria-label="目录">
       <div className="drawer-head"><span>目录</span><button className="icon-btn" onClick={onClose} aria-label="关闭"><X size={20} strokeWidth={1.8} /></button></div>
-      <div className="drawer-body">{toc.length ? <>
+      <div className="drawer-body" ref={bodyRef}>{toc.length ? <>
         {render(showAll ? toc : toc.slice(0, 200), 0)}
         {!showAll && toc.length > 200 && <button className="more-btn" onClick={() => setShowAll(true)}>显示全部 {toc.length} 项</button>}
       </> : <p className="empty-note">这本书没有目录</p>}</div>
@@ -54,7 +59,7 @@ export function SearchPanel({ onSearch, onGo, onClose }: {
         {(showAll ? hits : hits?.slice(0, 60))?.map((h, i) => (
           <button key={i} className="hit-item" onClick={() => { onGo(h.target); onClose() }}>
             <span className="hit-label">{h.label}</span>
-            <span className="hit-excerpt">{h.excerpt}</span>
+            <span className="hit-excerpt">{highlight(h.excerpt, q.trim())}</span>
           </button>
         ))}
         {!showAll && hits && hits.length > 60 && <button className="more-btn" onClick={() => setShowAll(true)}>显示全部 {hits.length} 条</button>}
@@ -124,4 +129,11 @@ export function SettingsPanel({ onClose, showFlow = true }: { onClose: () => voi
       </div>}
     </div>
   )
+}
+
+function highlight(text: string, q: string): React.ReactNode {
+  if (!q) return text
+  const parts = text.split(q)
+  if (parts.length === 1) return text
+  return parts.flatMap((part, i) => i === 0 ? [part] : [<mark key={i}>{q}</mark>, part])
 }

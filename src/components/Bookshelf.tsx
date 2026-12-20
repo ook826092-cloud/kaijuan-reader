@@ -53,6 +53,7 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
   const inputRef = useRef<HTMLInputElement>(null)
   const [menuId, setMenuId] = useState('')
   const [query, setQuery] = useState('')
+  const [confirmDel, setConfirmDel] = useState<BookMeta | null>(null)
   const inProgress = useMemo(() => books.filter(b => b.fraction > 0.001 && b.fraction < 0.995), [books])
   const [tab, setTab] = useState<Tab>(inProgress.length ? 'reading' : 'library')
   const recent = inProgress[0] ?? books[0]
@@ -77,7 +78,7 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
       {menuId === b.id && (
         <div className="book-menu">
           <button onClick={() => { setMenuId(''); onOpen(b) }}>打开</button>
-          <button className="danger" onClick={() => { setMenuId(''); if (confirm(`删除《${b.title}》？书和阅读进度会一起删掉。`)) onDelete(b) }}>删除</button>
+          <button className="danger" onClick={() => { setMenuId(''); setConfirmDel(b) }}>删除</button>
         </div>
       )}
     </div>
@@ -203,6 +204,18 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
         </div>
       )}
 
+      {confirmDel && (
+        <div className="modal-scrim" onClick={() => setConfirmDel(null)}>
+          <div className="modal" role="alertdialog" aria-label="删除确认" onClick={e => e.stopPropagation()}>
+            <p className="modal-title">删除《{confirmDel.title}》？</p>
+            <p className="modal-body">书和阅读进度会一起删掉，无法恢复。</p>
+            <div className="modal-actions">
+              <button className="modal-cancel" onClick={() => setConfirmDel(null)}>取消</button>
+              <button className="modal-danger" onClick={() => { onDelete(confirmDel); setConfirmDel(null) }}>删除</button>
+            </div>
+          </div>
+        </div>
+      )}
       <nav className="tab-bar" aria-label="主导航">
         <button className={tab === 'reading' ? 'on' : ''} onClick={() => setTab('reading')}>
           <BookOpen size={23} strokeWidth={1.7} /><span>阅读中</span>

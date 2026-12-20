@@ -24,6 +24,7 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
   const [toc, setToc] = useState<TocItem[]>([])
   const [fraction, setFraction] = useState(0)
   const [chapter, setChapter] = useState('')
+  const [chapterHref, setChapterHref] = useState('')
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
@@ -53,6 +54,8 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
       setFraction(prev => Math.abs(prev - frac) > 0.0005 ? frac : prev)
       const label = d.tocItem?.label ?? ''
       setChapter(prev => prev === label ? prev : label)
+      const href = d.tocItem?.href ?? ''
+      setChapterHref(prev => prev === href ? prev : href)
       onProgress(d.cfi ?? '', frac, d.index ?? 0)
     })
     view.addEventListener('load', (e: CustomEvent) => {
@@ -85,7 +88,7 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
         }
         if (ratio < 0.3) view.prev()
         else if (ratio > 0.7) view.next()
-        else setChrome(c => !c)
+        else setChrome(c => { if (!c) { window.clearTimeout(hideTimer.current); hideTimer.current = window.setTimeout(() => setChrome(false), 4500) } return !c })
       })
     })
     ;(async () => {
@@ -108,7 +111,9 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
 
   useEffect(() => {
     const view = viewRef.current
-    if (view?.renderer) applySettings(view, settings)
+    if (!view?.renderer) return
+    const t = window.setTimeout(() => applySettings(view, settings), 160)
+    return () => window.clearTimeout(t)
   }, [settings])
 
   const theme = THEMES[settings.theme]
@@ -163,7 +168,7 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
         </nav>
       </footer>
       {panel && <div className="scrim" onClick={() => setPanel(null)} />}
-      {panel === 'toc' && <TocPanel toc={toc} current={chapter}
+      {panel === 'toc' && <TocPanel toc={toc} current={chapterHref} currentLabel={chapter}
         onGo={href => viewRef.current?.goTo(href)} onClose={() => setPanel(null)} />}
       {panel === 'search' && <SearchPanel onSearch={search}
         onGo={t => viewRef.current?.goTo(t)} onClose={() => setPanel(null)} />}

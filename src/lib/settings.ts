@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { kvGet, kvSet } from './db'
 
-export type ThemeName = 'white' | 'paper' | 'eye' | 'night' | 'black'
+export type ThemeName = 'white' | 'eye' | 'night' | 'black'
 export type FontName = 'song' | 'hei' | 'kai'
 export interface Settings {
   fontSize: number; lineHeight: number; margin: number
@@ -12,7 +12,6 @@ export const defaultSettings: Settings = {
 }
 export const THEMES: Record<ThemeName, { label: string; bg: string; fg: string; muted: string; line: string }> = {
   white: { label: '白', bg: '#ffffff', fg: '#1c1e21', muted: '#6b7280', line: '#e7e7e7' },
-  paper: { label: '米纸', bg: '#f7f2e7', fg: '#2b2620', muted: '#857a68', line: '#e3dac7' },
   eye: { label: '护眼', bg: '#dfe9d8', fg: '#24301f', muted: '#5f7055', line: '#c4d4b8' },
   night: { label: '夜间', bg: '#1d1f24', fg: '#c9ccd4', muted: '#7d828e', line: '#33363e' },
   black: { label: '纯黑', bg: '#000000', fg: '#b8bcc4', muted: '#6e7278', line: '#26282c' },
@@ -43,7 +42,9 @@ export const useSettings = create<Store>((set, get) => ({
   s: defaultSettings, loaded: false,
   load: async () => {
     const saved = await kvGet<Partial<Settings>>('settings')
-    set({ s: { ...defaultSettings, ...saved }, loaded: true })
+    const merged = { ...defaultSettings, ...saved }
+    if (!(merged.theme in THEMES)) merged.theme = 'white'
+    set({ s: merged, loaded: true })
   },
   update: (p) => {
     const s = { ...get().s, ...p }

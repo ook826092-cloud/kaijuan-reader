@@ -3,7 +3,7 @@ import type { BookMeta, Bookmark, TocItem } from '../lib/types'
 import { openPdf, pdfOutline, extractPages, type PdfDoc, type OutlineItem } from '../lib/pdf'
 import { reflowPages } from '../lib/reflow'
 import { buildEpub } from '../lib/epubBuild'
-import { listBookmarks, putBookmark, deleteBookmark, getBookFiles, putReflow } from '../lib/db'
+import { listBookmarks, putBookmark, deleteBookmark, getReflow, putReflow } from '../lib/db'
 import { THEMES, useSettings } from '../lib/settings'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal, Minus, Plus } from 'lucide-react'
 import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } from './panels'
@@ -18,9 +18,10 @@ export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
   book: BookMeta; fileBlob: Blob; onBack: () => void; onUpdate: (patch: Partial<BookMeta>) => void
 }) {
   const [reflowBlob, setReflowBlob] = useState<Blob | null>(null)
-  useEffect(() => { void getBookFiles(book.id).then(f => setReflowBlob(f?.reflowBlob ?? null)) }, [book.id])
+  useEffect(() => { void getReflow(book.id).then(b => setReflowBlob(b ?? null)) }, [book.id])
   const [mode, setMode] = useState<'original' | 'reflow'>(book.pdfMode ?? 'original')
   const [page, setPage] = useState(book.pdfPage ?? 1)
+  const [dragPage, setDragPage] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
   const [chrome, setChrome] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
@@ -181,10 +182,10 @@ export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
           <button className="icon-btn" onClick={() => setZoom(z => Math.max(0.6, +(z - 0.25).toFixed(2)))} aria-label="缩小"><Minus size={18} /></button>
           <span>{Math.round(zoom * 100)}%</span>
           <button className="icon-btn" onClick={() => setZoom(z => Math.min(4, +(z + 0.25).toFixed(2)))} aria-label="放大"><Plus size={18} /></button>
-          <input type="range" min={1} max={total} value={page} aria-label="页码"
-            onChange={e => setPage(Number(e.target.value))}
-            onPointerUp={e => goPage(Number((e.target as HTMLInputElement).value))} />
-          <span>{page}/{total}</span>
+          <input type="range" min={1} max={total} value={dragPage ?? page} aria-label="页码"
+            onChange={e => setDragPage(Number(e.target.value))}
+            onPointerUp={e => { goPage(Number((e.target as HTMLInputElement).value)); setDragPage(null) }} />
+          <span>{dragPage ?? page}/{total}</span>
         </div>
         <nav className="reader-nav">
           <button onClick={() => setPanel('toc')}><List size={21} strokeWidth={1.7} /><span>目录</span></button>

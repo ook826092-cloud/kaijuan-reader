@@ -22,8 +22,23 @@ async function migrate(d: IDBPDatabase) {
   for (const b of all) {
     if (b && (b as BookRecord).file) {
       const { file, cover, reflowBlob, ...meta } = b
-      await d.put('files', { file, cover, reflowBlob } satisfies BookFiles, b.id)
+      await d.put('files', file, b.id + ':file')
+      if (cover) await d.put('files', cover, b.id + ':cover')
+      if (reflowBlob) await d.put('files', reflowBlob, b.id + ':reflow')
       await d.put('books', { ...meta, hasCover: !!cover })
+    }
+  }
+  // 0.2 初版 files 是整条记录对象，拆成独立键，封面读取不再带出整本书
+  const keys = await d.getAllKeys('files')
+  for (const k of keys) {
+    if (typeof k === 'string' && !k.includes(':')) {
+      const rec = await d.get('files', k) as BookFiles | undefined
+      if (rec?.file) {
+        await d.put('files', rec.file, k + ':file')
+        if (rec.cover) await d.put('files', rec.cover, k + ':cover')
+        if (rec.reflowBlob) await d.put('files', rec.reflowBlob, k + ':reflow')
+        await d.delete('files', k)
+      }
     }
   }
 }
@@ -36,30 +51,38 @@ export async function listBooks(): Promise<BookMeta[]> {
   return all.map(strip).sort((a, b) => b.lastReadAt - a.lastReadAt)
 }
 export async function getBookFiles(id: string): Promise<BookFiles | undefined> {
-  return (await db()).get('files', id) as Promise<BookFiles | undefined>
+  const d = await db()
+  const file = await d.get('files', id + ':file') as Blob | undefined
+  if (!file) return undefined
+  return { file }
 }
 export async function getCover(id: string): Promise<Blob | undefined> {
-  return (await getBookFiles(id))?.cover
+  return (await db()).get('files', id + ':cover') as Promise<Blob | undefined>
+}
+export async function getReflow(id: string): Promise<Blob | undefined> {
+  return (await db()).get('files', id + ':reflow') as Promise<Blob | undefined>
 }
 export async function putBook(b: BookRecord) {
   const d = await db()
   const tx = d.transaction(['books', 'files'], 'readwrite')
-  await tx.objectStore('files').put({ file: b.file, cover: b.cover, reflowBlob: b.reflowBlob } satisfies BookFiles, b.id)
-  await tx.objectStore('books').put(strip(b))
+  const fs = tx.objectStore('files')
+  void fs.put(b.file, b.id + ':file')
+  if (b.cover) void fs.put(b.cover, b.id + ':cover')
+  if (b.reflowBlob) void fs.put(b.reflowBlob, b.id + ':reflow')
+  void tx.objectStore('books').put(strip(b))
   await tx.done
 }
 /** 进度/状态更新：只写元数据小记录，绝不重写书本体 */
 export async function putMeta(m: BookMeta) { await (await db()).put('books', m) }
 export async function putReflow(id: string, reflowBlob: Blob) {
-  const d = await db()
-  const cur = await d.get('files', id) as BookFiles | undefined
-  if (cur) await d.put('files', { ...cur, reflowBlob }, id)
+  await (await db()).put('files', reflowBlob, id + ':reflow')
 }
 export async function deleteBook(id: string) {
   const d = await db()
   const tx = d.transaction(['books', 'files', 'bookmarks'], 'readwrite')
   await tx.objectStore('books').delete(id)
-  await tx.objectStore('files').delete(id)
+  const fs = tx.objectStore('files')
+  void fs.delete(id + ':file'); void fs.delete(id + ':cover'); void fs.delete(id + ':reflow')
   const idx = tx.objectStore('bookmarks').index('by-book')
   let cur = await idx.openCursor(id)
   while (cur) { await cur.delete(); cur = await cur.continue() }
