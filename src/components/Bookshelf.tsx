@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, LibraryBig, Search, Plus, MoreHorizontal, X, ChevronRight } from 'lucide-react'
+import { BookOpen, LibraryBig, Search, Plus, MoreHorizontal, X, ChevronRight, SunMoon } from 'lucide-react'
+import { useSettings, type Appearance } from '../lib/settings'
 import type { BookMeta } from '../lib/types'
 import { getCover } from '../lib/db'
 
@@ -54,6 +55,8 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
   const [menuId, setMenuId] = useState('')
   const [query, setQuery] = useState('')
   const [confirmDel, setConfirmDel] = useState<BookMeta | null>(null)
+  const [showAppearance, setShowAppearance] = useState(false)
+  const { s: settings, update: updateSettings } = useSettings()
   const inProgress = useMemo(() => books.filter(b => b.fraction > 0.001 && b.fraction < 0.995), [books])
   const [tab, setTab] = useState<Tab>(inProgress.length ? 'reading' : 'library')
   const recent = inProgress[0] ?? books[0]
@@ -108,7 +111,10 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
         <div className="tab-page" key="reading">
           <header className="shelf-head">
             <div><h1>阅读中</h1><p className="head-sub">{books.length ? `书库共 ${books.length} 本` : '开卷有益'}</p></div>
-            <button className="head-icon-btn" aria-label="导入书籍" onClick={pick}><Plus size={21} strokeWidth={2} /></button>
+            <span className="head-actions">
+              <button className="head-icon-btn" aria-label="外观设置" onClick={() => setShowAppearance(true)}><SunMoon size={20} strokeWidth={1.8} /></button>
+              <button className="head-icon-btn" aria-label="导入书籍" onClick={pick}><Plus size={21} strokeWidth={2} /></button>
+            </span>
           </header>
           {recent ? (
             <>
@@ -165,7 +171,10 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
         <div className="tab-page" key="library">
           <header className="shelf-head">
             <div><h1>书库</h1><p className="head-sub">{books.length} 本 · 按最近阅读排序</p></div>
-            <button className="head-icon-btn" aria-label="导入书籍" onClick={pick}><Plus size={21} strokeWidth={2} /></button>
+            <span className="head-actions">
+              <button className="head-icon-btn" aria-label="外观设置" onClick={() => setShowAppearance(true)}><SunMoon size={20} strokeWidth={1.8} /></button>
+              <button className="head-icon-btn" aria-label="导入书籍" onClick={pick}><Plus size={21} strokeWidth={2} /></button>
+            </span>
           </header>
           {books.length ? (
             <main className="book-grid">
@@ -188,7 +197,8 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
 
       {tab === 'search' && (
         <div className="tab-page" key="search">
-          <header className="shelf-head"><div><h1>搜索</h1><p className="head-sub">按书名或作者找书</p></div></header>
+          <header className="shelf-head"><div><h1>搜索</h1><p className="head-sub">按书名或作者找书</p></div>
+            <button className="head-icon-btn" aria-label="外观设置" onClick={() => setShowAppearance(true)}><SunMoon size={20} strokeWidth={1.8} /></button></header>
           <div className="shelf-search">
             <Search size={18} />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="书名或作者" autoFocus />
@@ -216,6 +226,35 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
           </div>
         </div>
       )}
+
+      {showAppearance && <>
+        <div className="scrim fixed" onClick={() => setShowAppearance(false)} />
+        <div className="sheet fixed" role="dialog" aria-label="外观设置"><div className="sheet-handle" />
+          <div className="drawer-head"><span>外观</span>
+            <button className="icon-btn" onClick={() => setShowAppearance(false)} aria-label="关闭"><X size={20} strokeWidth={1.8} /></button></div>
+          <div className="appearance-grid">
+            {([['light', '浅色'], ['dark', '深色'], ['system', '跟随系统'], ['schedule', '按时间自动']] as [Appearance, string][]).map(([v, label]) => (
+              <button key={v} className={settings.appearance === v ? 'on' : ''}
+                onClick={() => updateSettings({ appearance: v })}>{label}</button>
+            ))}
+          </div>
+          {settings.appearance === 'schedule' && (
+            <div className="set-row"><span>浅色时段</span>
+              <span className="time-inputs">
+                <input type="time" aria-label="浅色开始" value={settings.lightStart}
+                  onChange={e => updateSettings({ lightStart: e.target.value || '07:00' })} />
+                <span>至</span>
+                <input type="time" aria-label="深色开始" value={settings.darkStart}
+                  onChange={e => updateSettings({ darkStart: e.target.value || '19:00' })} />
+              </span>
+            </div>
+          )}
+          <div className="set-row"><span>阅读页跟随外观</span>
+            <button className={'switch' + (settings.readerFollow ? ' on' : '')} role="switch" aria-checked={settings.readerFollow}
+              aria-label="阅读页跟随外观" onClick={() => updateSettings({ readerFollow: !settings.readerFollow })}><span /></button>
+          </div>
+        </div>
+      </>}
       <nav className="tab-bar" aria-label="主导航">
         <button className={tab === 'reading' ? 'on' : ''} onClick={() => setTab('reading')}>
           <BookOpen size={23} strokeWidth={1.7} /><span>阅读中</span>

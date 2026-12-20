@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { Bookmark, TocItem } from '../lib/types'
-import { THEMES, FONTS, useSettings, type ThemeName, type FontName } from '../lib/settings'
+import { THEMES, FONTS, useSettings, useAppearanceDark, effectiveReaderTheme, type ThemeName, type FontName } from '../lib/settings'
 
 export function TocPanel({ toc, current, currentLabel, onGo, onClose }: {
   toc: TocItem[]; current?: string; currentLabel?: string; onGo: (href: string) => void; onClose: () => void
@@ -95,6 +95,8 @@ export function BookmarksPanel({ bookmarks, onGo, onDelete, onClose }: {
 
 export function SettingsPanel({ onClose, showFlow = true }: { onClose: () => void; showFlow?: boolean }) {
   const { s, update } = useSettings()
+  const dark = useAppearanceDark()
+  const effTheme = effectiveReaderTheme(s, dark)
   const stepper = (label: string, val: string, dec: () => void, inc: () => void) => (
     <div className="set-row"><span>{label}</span>
       <div className="stepper">
@@ -116,9 +118,13 @@ export function SettingsPanel({ onClose, showFlow = true }: { onClose: () => voi
       </div>
       <div className="set-row"><span>主题</span>
         <div className="theme-row">{(Object.keys(THEMES) as ThemeName[]).map(t => (
-          <button key={t} className={'theme-dot' + (s.theme === t ? ' on' : '')}
-            style={{ background: THEMES[t].bg, color: THEMES[t].fg }} onClick={() => update({ theme: t })}>{THEMES[t].label}</button>))}
+          <button key={t} className={'theme-dot' + (effTheme === t ? ' on' : '')}
+            style={{ background: THEMES[t].bg, color: THEMES[t].fg }} onClick={() => update({ theme: t, readerFollow: false })}>{THEMES[t].label}</button>))}
         </div>
+      </div>
+      <div className="set-row"><span>阅读页跟随外观</span>
+        <button className={'switch' + (s.readerFollow ? ' on' : '')} role="switch" aria-checked={s.readerFollow}
+          aria-label="阅读页跟随外观" onClick={() => update({ readerFollow: !s.readerFollow })}><span /></button>
       </div>
       <div className="set-row"><span>首行缩进</span>
         <button className={'switch' + (s.indent ? ' on' : '')} role="switch" aria-checked={s.indent}

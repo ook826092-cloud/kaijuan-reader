@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { unzipSync, strFromU8 } from 'fflate'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal } from 'lucide-react'
 import type { BookMeta, Bookmark, TocItem } from '../lib/types'
-import { THEMES, FONTS, useSettings } from '../lib/settings'
+import { THEMES, FONTS, useSettings, useAppearanceDark, effectiveReaderTheme } from '../lib/settings'
 import { listBookmarks, putBookmark, deleteBookmark } from '../lib/db'
 import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } from './panels'
 
@@ -74,7 +74,8 @@ export default function SimpleReader({ book, fileBlob, initialCfi, initialSectio
   const [toast, setToast] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
   const settings = useSettings(st => st.s)
-  const theme = THEMES[settings.theme]
+  const dark = useAppearanceDark()
+  const theme = THEMES[effectiveReaderTheme(settings, dark)]
   const fraction = sections.length ? section / sections.length : 0
 
   useEffect(() => { listBookmarks(book.id).then(setBookmarks) }, [book.id])

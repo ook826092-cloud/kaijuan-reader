@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState, useCallback } from 'react'
 import type { BookMeta } from './lib/types'
 import { listBooks, putBook, putMeta, deleteBook, getBookFiles, kvGet, kvSet } from './lib/db'
 import { sampleBook } from './lib/sample'
-import { useSettings, THEMES } from './lib/settings'
+import { useSettings, THEMES, useAppearanceDark, effectiveReaderTheme } from './lib/settings'
 import Bookshelf from './components/Bookshelf'
 
 // 阅读器与 PDF 引擎按需加载：书架首屏不背 1.9MB 主包
@@ -19,11 +19,15 @@ export default function App() {
   const saveTimer = useRef<number>(0)
   const metaRef = useRef<BookMeta | null>(null)
   const loadSettings = useSettings(st => st.load)
-  const themeName = useSettings(st => st.s.theme)
+  const settings = useSettings(st => st.s)
+  const dark = useAppearanceDark()
+  const themeName = effectiveReaderTheme(settings, dark)
   useEffect(() => {
+    document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
+    document.documentElement.style.background = dark ? '#0b0b0d' : '#ffffff'
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', current ? THEMES[themeName].bg : '#ffffff')
-  }, [current, themeName])
+    if (meta) meta.setAttribute('content', current ? THEMES[themeName].bg : dark ? '#0b0b0d' : '#ffffff')
+  }, [current, themeName, dark])
 
   const openBook = useCallback(async (b: BookMeta) => {
     const files = await getBookFiles(b.id)

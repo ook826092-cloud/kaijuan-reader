@@ -4,7 +4,7 @@ import { openPdf, pdfOutline, extractPages, type PdfDoc, type OutlineItem } from
 import { reflowPages } from '../lib/reflow'
 import { buildEpub } from '../lib/epubBuild'
 import { listBookmarks, putBookmark, deleteBookmark, getReflow, putReflow } from '../lib/db'
-import { THEMES, useSettings } from '../lib/settings'
+import { THEMES, useSettings, useAppearanceDark, effectiveReaderTheme } from '../lib/settings'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal, Minus, Plus } from 'lucide-react'
 import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } from './panels'
 import FoliateReader from './FoliateReader'
@@ -34,7 +34,8 @@ export default function PdfReader({ book, fileBlob, onBack, onUpdate }: {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const settings = useSettings(st => st.s)
-  const theme = THEMES[settings.theme]
+  const dark = useAppearanceDark()
+  const theme = THEMES[effectiveReaderTheme(settings, dark)]
   const total = book.pageCount ?? 1
 
   useEffect(() => { listBookmarks(book.id).then(setBookmarks) }, [book.id])

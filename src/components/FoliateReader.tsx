@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import 'foliate-js/view.js'
 import type { BookMeta, Bookmark, TocItem } from '../lib/types'
-import { bookCss, THEMES, useSettings } from '../lib/settings'
+import { bookCss, THEMES, useSettings, useAppearanceDark, effectiveReaderTheme } from '../lib/settings'
 import { listBookmarks, putBookmark, deleteBookmark } from '../lib/db'
 import { ArrowLeft, List, Search, BookmarkPlus, Bookmark as BookmarkIcon, SlidersHorizontal } from 'lucide-react'
 import { TocPanel, SearchPanel, BookmarksPanel, SettingsPanel, type SearchHit } from './panels'
@@ -29,6 +29,7 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const settings = useSettings(st => st.s)
+  const dark = useAppearanceDark()
   const hideTimer = useRef<number>(0)
   const stateRef = useRef({ cfi: initialCfi ?? '', fraction: 0, chapter: '' })
 
@@ -92,7 +93,7 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
         await view.open(file)
         if (cancelled) return
         setToc(view.book.toc ?? [])
-        applySettings(view, settings)
+        applySettings(view, settings, dark)
         if (initialCfi) await view.init({ lastLocation: initialCfi })
         else if (initialSection !== undefined) await view.init({ lastLocation: initialSection })
         else await view.init({ showTextStart: true })
@@ -107,11 +108,11 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
   useEffect(() => {
     const view = viewRef.current
     if (!view?.renderer) return
-    const t = window.setTimeout(() => applySettings(view, settings), 160)
+    const t = window.setTimeout(() => applySettings(view, settings, dark), 160)
     return () => window.clearTimeout(t)
-  }, [settings])
+  }, [settings, dark])
 
-  const theme = THEMES[settings.theme]
+  const theme = THEMES[effectiveReaderTheme(settings, dark)]
   const addBookmark = async () => {
     const { cfi, fraction: f, chapter: ch } = stateRef.current
     const b: Bookmark = {
@@ -176,12 +177,12 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
   )
 }
 
-function applySettings(view: any, s: ReturnType<typeof useSettings.getState>['s']) {
+function applySettings(view: any, s: ReturnType<typeof useSettings.getState>['s'], dark = false) {
   const r = view.renderer
   if (!r) return
   r.setAttribute('flow', s.flow)
   r.setAttribute('margin', String(Math.round(s.margin * 0.85)))
   r.setAttribute('gap', s.margin + 'px')
   r.setAttribute('max-inline-size', '9999px')
-  r.setStyles?.(bookCss(s))
+  r.setStyles?.(bookCss(s, effectiveReaderTheme(s, dark)))
 }

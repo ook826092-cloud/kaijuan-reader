@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      try {
+        var ap = JSON.parse(localStorage.getItem('kaijuan-appearance') || '{"a":"schedule","lo":"07:00","hi":"19:00"}')
+        var dark = ap.a === 'dark' || (ap.a === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        if (ap.a === 'schedule') {
+          var m = function (t) { var p = t.split(':'); return (+p[0]) * 60 + (+p[1] || 0) }
+          var cur = new Date().getHours() * 60 + new Date().getMinutes(), lo = m(ap.lo), hi = m(ap.hi)
+          dark = !(lo <= hi ? cur >= lo && cur < hi : cur >= lo || cur < hi)
+        }
+        document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
+        document.documentElement.style.background = dark ? '#0b0b0d' : '#ffffff'
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#0b0b0d' : '#ffffff'
+      } catch (e) { document.documentElement.dataset.appearance = 'light' }
+    </script>
     <title>开卷</title>
   </head>
   <body>
