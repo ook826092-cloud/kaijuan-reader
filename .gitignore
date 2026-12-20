@@ -15,3 +15,7 @@ android/local.properties
 docs/screenshots/
 *.tsbuildinfo
 dist-single/
+.signing/
+*.jks
+*.keystore
+*.p12
