@@ -39,7 +39,7 @@ cd android && ./gradlew assembleDebug
 
 ## 已知限制
 
-- v0.2.0，名字「开卷」是暂名；更新见 CHANGELOG.md
+- v0.2.1，名字「开卷」是暂名；更新见 CHANGELOG.md
 - PDF 重排靠文本层启发式，复杂双栏、公式、表格会乱；扫描版无文本层不能重排（OCR 在后续计划）
 - 听书、云同步、批注高亮还没做
 - 书只存在本机 IndexedDB，卸载应用或清数据会丢书

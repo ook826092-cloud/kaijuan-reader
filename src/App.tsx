@@ -22,7 +22,7 @@ export default function App() {
   const themeName = useSettings(st => st.s.theme)
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', current ? THEMES[themeName].bg : '#f5f5f7')
+    if (meta) meta.setAttribute('content', current ? THEMES[themeName].bg : '#ffffff')
   }, [current, themeName])
 
   const openBook = useCallback(async (b: BookMeta) => {
