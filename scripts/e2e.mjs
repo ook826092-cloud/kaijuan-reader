@@ -120,7 +120,11 @@ try {
   await tap(195, 420)
   await page.evaluate(() => document.querySelector('[aria-label="回书架"]').click())
   await sleep(900)
-  check('回书架', (await bodyText()).includes('继续阅读') || (await bodyText()).includes('共 4 本'))
+  check('回书架', (await bodyText()).includes('继续阅读') || (await bodyText()).includes('阅读中'))
+  await shot('02b-阅读中')
+  await page.evaluate(() => document.querySelectorAll('.tab-bar button')[1].click())
+  await sleep(600)
+  await shot('02c-书库')
 
   // 打开 PDF：找带 PDF 字样的书
   const openedPdf = await page.evaluate(() => {
@@ -157,6 +161,8 @@ try {
   await sleep(900)
 
   // GBK TXT
+  await page.evaluate(() => document.querySelectorAll('.tab-bar button')[1].click())
+  await sleep(600)
   await page.evaluate(() => {
     const cells = [...document.querySelectorAll('.book-cell')]
     const cell = cells.find(c => c.textContent.includes('gbk-sample'))
@@ -177,6 +183,8 @@ try {
   await sleep(900)
 
   // 无文本层 PDF
+  await page.evaluate(() => document.querySelectorAll('.tab-bar button')[1].click())
+  await sleep(600)
   const input2 = await page.$('input[type=file]')
   await input2.uploadFile('test-samples/no-text.pdf')
   await page.waitForFunction(() => document.querySelectorAll('.book-cell').length >= 5, { timeout: 20000 })

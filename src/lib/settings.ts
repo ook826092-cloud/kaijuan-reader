@@ -8,7 +8,7 @@ export interface Settings {
   font: FontName; theme: ThemeName; indent: boolean; flow: 'paginated' | 'scrolled'
 }
 export const defaultSettings: Settings = {
-  fontSize: 19, lineHeight: 1.75, margin: 22, font: 'song', theme: 'paper', indent: true, flow: 'paginated',
+  fontSize: 19, lineHeight: 1.75, margin: 22, font: 'song', theme: 'white', indent: true, flow: 'paginated',
 }
 export const THEMES: Record<ThemeName, { label: string; bg: string; fg: string; muted: string; line: string }> = {
   white: { label: '白', bg: '#ffffff', fg: '#1c1e21', muted: '#6b7280', line: '#e7e7e7' },
@@ -32,7 +32,7 @@ export function bookCss(s: Settings): string {
       text-align: justify; }
     p { margin: 0 0 0.55em 0 !important; ${s.indent ? 'text-indent: 2em;' : 'text-indent: 0;'} }
     h1,h2,h3,h4 { color: ${t.fg} !important; line-height: 1.45; text-indent: 0; }
-    a { color: #a63d2f !important; }
+    a { color: #0071e3 !important; }
     img { max-width: 100% !important; height: auto !important; }
   `
 }
