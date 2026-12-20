@@ -1,8 +1,9 @@
 import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline'
 import type { PageText } from './reflow'
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string
+// worker 内联打包：单文件版、安卓壳、离线场景都不依赖外部文件
+pdfjs.GlobalWorkerOptions.workerPort = new PdfWorker()
 export type PdfDoc = Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>
 
 export async function openPdf(blob: Blob): Promise<PdfDoc> {

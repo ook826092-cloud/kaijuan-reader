@@ -60,20 +60,30 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
       doc.addEventListener('touchstart', (ev: TouchEvent) => {
         startX = ev.touches[0].clientX; startY = ev.touches[0].clientY
       }, { passive: true })
+      // capture 阶段拦下 touchend：否则 paginator 的 snap 会把点按翻页抢回去
       doc.addEventListener('touchend', (ev: TouchEvent) => {
         const dx = ev.changedTouches[0].clientX - startX
         const dy = ev.changedTouches[0].clientY - startY
+        ev.stopPropagation()
         if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.6) {
           if (dx < 0) view.next(); else view.prev()
+        } else if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+          view.renderer?.snap?.(0, 0)
         }
-      }, { passive: true })
+      }, { capture: true, passive: true })
       doc.addEventListener('click', (ev: MouseEvent) => {
         if ((ev.target as Element).closest('a')) return
         if (doc.getSelection()?.toString()) return
-        const w = doc.documentElement.clientWidth
-        const x = ev.clientX
-        if (x < w * 0.3) view.prev()
-        else if (x > w * 0.7) view.next()
+        // iframe 宽度是展开的栏宽，clientX 不能直接分三区；按屏幕坐标比例算
+        const parentWin = doc.defaultView?.parent
+        let ratio = ev.clientX / doc.documentElement.clientWidth
+        const frameEl = doc.defaultView?.frameElement as HTMLElement | null
+        if (parentWin?.innerWidth && frameEl) {
+          const r = (frameEl.getBoundingClientRect().left + ev.clientX) / parentWin.innerWidth
+          if (r >= -0.1 && r <= 1.1) ratio = r
+        }
+        if (ratio < 0.3) view.prev()
+        else if (ratio > 0.7) view.next()
         else setChrome(c => !c)
       })
     })
@@ -118,7 +128,8 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
     for await (const r of view.search({ query: q })) {
       if (r === 'done') break
       if (r.subitems) for (const sub of r.subitems) {
-        hits.push({ label: r.label ?? '', excerpt: sub.excerpt ?? '', target: sub.cfi })
+        const ex = sub.excerpt
+        hits.push({ label: r.label ?? '', excerpt: typeof ex === 'string' ? ex : ex ? `${ex.pre ?? ''}${ex.match ?? ''}${ex.post ?? ''}` : '', target: sub.cfi })
         if (hits.length >= 200) return hits
       }
     }
@@ -126,7 +137,7 @@ export default function FoliateReader({ book, fileBlob, initialCfi, initialSecti
   }
 
   return (
-    <div className="reader" style={{ background: theme.bg, color: theme.fg }}>
+    <div className="reader" style={{ background: theme.bg, color: theme.fg, ['--panel-bg' as never]: theme.bg, ['--panel-fg' as never]: theme.fg, ['--panel-line' as never]: theme.line, ['--reader-bg' as never]: theme.bg }}>
       <div ref={hostRef} className="reader-host" />
       {error && <div className="reader-error">{error}<button className="primary-btn" onClick={onBack}>回书架</button></div>}
       {toast && <div className="toast">{toast}</div>}

@@ -131,7 +131,7 @@ export default function PdfReader({ book, onBack, onUpdate }: {
 
   let pinchDist = 0
   return (
-    <div className="reader" style={{ background: theme.bg, color: theme.fg }}>
+    <div className="reader" style={{ background: theme.bg, color: theme.fg, ['--panel-bg' as never]: theme.bg, ['--panel-fg' as never]: theme.fg, ['--panel-line' as never]: theme.line, ['--reader-bg' as never]: theme.bg }}>
       <div ref={wrapRef} className="pdf-wrap"
         onClick={e => {
           const w = (e.currentTarget as HTMLDivElement).clientWidth

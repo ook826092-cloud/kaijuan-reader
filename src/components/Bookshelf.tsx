@@ -56,7 +56,7 @@ export default function Bookshelf({ books, importing, onImport, onOpen, onDelete
             <button className="book-main" onClick={() => onOpen(b)}>
               <Cover book={b} />
               <span className="book-title">{b.title}</span>
-              <span className="book-author">{b.author || (b.format === 'pdf' ? `PDF · ${b.pageCount ?? ''} 页` : b.format.toUpperCase())}</span>
+              <span className="book-author">{b.author || (b.format === 'pdf' ? `${b.pageCount ?? ''} 页` : ' ')}</span>
               <span className="progress-line"><span style={{ width: Math.round(b.fraction * 100) + '%' }} /></span>
               <span className="book-pct">{b.fraction > 0 ? `已读 ${Math.round(b.fraction * 100)}%` : '未读'}</span>
             </button>

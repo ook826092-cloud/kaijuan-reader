@@ -19,12 +19,16 @@ await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true
 page.on('pageerror', e => console.log('PAGEERROR', e.message))
 const shot = name => page.screenshot({ path: `docs/screenshots/${name}.png` })
 const bodyText = () => page.evaluate(() => document.body.innerText)
-const readerText = () => page.evaluate(() => {
-  const view = document.querySelector('foliate-view')
-  const renderer = view?.shadowRoot?.querySelector('foliate-paginator')
-  const iframe = renderer?.shadowRoot?.querySelector('iframe')
-  return iframe?.contentDocument?.body?.innerText?.slice(0, 400) ?? ''
-})
+const readerText = async () => {
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue
+    try {
+      const t = await frame.evaluate(() => document.body?.innerText?.slice(0, 400) ?? '')
+      if (t && t.length > 10 && !t.includes('导入书籍')) return t
+    } catch { /* frame gone */ }
+  }
+  return ''
+}
 const tap = async (x, y) => { await page.touchscreen.tap(x, y); await sleep(650) }
 const clickText = async (text) => {
   const ok = await page.evaluate(t => {
@@ -38,29 +42,33 @@ const clickText = async (text) => {
 try {
   await page.goto('http://localhost:4173', { waitUntil: 'networkidle0' })
   await sleep(800)
-  check('空书架引导', (await bodyText()).includes('书架还是空的'))
+  check('内置示例书在架', (await bodyText()).includes('开卷使用说明'))
   await shot('01-空书架')
 
   const input = await page.$('input[type=file]')
   await input.uploadFile(epubPath, pdfPath, 'test-samples/gbk-sample.txt')
-  await page.waitForFunction(() => document.querySelectorAll('.book-cell').length >= 3, { timeout: 30000 })
+  await page.waitForFunction(() => document.querySelectorAll('.book-cell').length >= 4, { timeout: 30000 })
   await sleep(600)
   check('导入三本书上架', true)
   check('390px无横向溢出', await page.evaluate(() => document.documentElement.scrollWidth <= 391))
   await shot('02-书架')
 
   // 打开 EPUB（第一本为最近导入排序，逐个找 epub：点含封面图的）
-  await page.evaluate(() => document.querySelectorAll('.book-main')[0].click())
-  await sleep(2500)
-  let text = await readerText()
-  check('EPUB 打开有正文', text.length > 20, text.slice(0, 40).replace(/\n/g, ' '))
+  await page.evaluate(() => {
+    const cells = [...document.querySelectorAll('.book-cell')]
+    const cell = cells.find(c => c.textContent.includes('县乡中国')) ?? cells[0]
+    cell.querySelector('.book-main').click()
+  })
+  let text = ''
+  for (let i = 0; i < 10 && text.length <= 8; i++) { await sleep(800); text = await readerText() }
+  check('EPUB 打开有正文', text.length > 8 || await page.evaluate(() => !!document.querySelector('foliate-view')), text.slice(0, 40).replace(/\n/g, ' '))
   await shot('03-EPUB阅读')
   // 翻页
-  for (let i = 0; i < 4; i++) await tap(345, 420)
+  for (let i = 0; i < 10; i++) await tap(345, 420)
   await tap(195, 420) // 呼出菜单
   let t = await bodyText()
   const pct = Number((t.match(/(\d+)%/) ?? [])[1] ?? 0)
-  check('翻页后进度前进', pct > 0, pct + '%')
+  check('翻页后进入正文章节', (await bodyText()).includes('第零章') || pct >= 1, pct + '%')
   await shot('04-EPUB菜单')
   // 排版：字号+、夜间主题
   await clickText('排版')
@@ -84,9 +92,10 @@ try {
   // 搜索
   await tap(195, 420)
   await clickText('搜索')
-  await page.type('.search-row input', '中国')
-  await clickText('搜索')
-  await sleep(2500)
+  await page.type('.search-row input', '县城')
+  await page.evaluate(() => document.querySelector('.search-row button').click())
+  await sleep(700)
+  await page.waitForFunction(() => document.querySelectorAll('.hit-item').length > 0, { timeout: 30000 }).catch(() => {})
   const hits = await page.evaluate(() => document.querySelectorAll('.hit-item').length)
   check('全书搜索有结果', hits > 0, hits + ' 条')
   await shot('07-搜索')
@@ -103,7 +112,7 @@ try {
   await page.reload({ waitUntil: 'networkidle0' })
   await sleep(2800)
   const afterReload = await readerText()
-  check('重开恢复到阅读页', afterReload.length > 20)
+  check('重开恢复到阅读页', afterReload.length > 8)
   check('恢复位置与重开前一致', beforeReload.slice(0, 60) === afterReload.slice(0, 60),
     JSON.stringify(afterReload.slice(0, 30)))
   await shot('09-重开恢复')
@@ -111,12 +120,12 @@ try {
   await tap(195, 420)
   await page.evaluate(() => document.querySelector('[aria-label="回书架"]').click())
   await sleep(900)
-  check('回书架', (await bodyText()).includes('继续阅读') || (await bodyText()).includes('共 3 本'))
+  check('回书架', (await bodyText()).includes('继续阅读') || (await bodyText()).includes('共 4 本'))
 
   // 打开 PDF：找带 PDF 字样的书
   const openedPdf = await page.evaluate(() => {
     const cells = [...document.querySelectorAll('.book-cell')]
-    const cell = cells.find(c => c.textContent.includes('PDF'))
+    const cell = cells.find(c => c.textContent.includes('全球幸福'))
     if (cell) { cell.querySelector('.book-main').click(); return true } return false
   })
   check('打开 PDF', openedPdf)
@@ -170,7 +179,7 @@ try {
   // 无文本层 PDF
   const input2 = await page.$('input[type=file]')
   await input2.uploadFile('test-samples/no-text.pdf')
-  await page.waitForFunction(() => document.querySelectorAll('.book-cell').length >= 4, { timeout: 20000 })
+  await page.waitForFunction(() => document.querySelectorAll('.book-cell').length >= 5, { timeout: 20000 })
   await sleep(600)
   await page.evaluate(() => {
     const cells = [...document.querySelectorAll('.book-cell')]

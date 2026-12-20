@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import type { BookRecord } from './lib/types'
 import { listBooks, putBook, deleteBook, kvGet, kvSet } from './lib/db'
 import { importFile } from './lib/importBook'
+import { sampleBook } from './lib/sample'
 import { useSettings, THEMES } from './lib/settings'
 import Bookshelf from './components/Bookshelf'
 import FoliateReader from './components/FoliateReader'
@@ -23,7 +24,12 @@ export default function App() {
   useEffect(() => {
     ;(async () => {
       await loadSettings()
-      const all = await listBooks()
+      let all = await listBooks()
+      if (!all.length && !(await kvGet<boolean>('sampleSeeded'))) {
+        await putBook(sampleBook())
+        await kvSet('sampleSeeded', true)
+        all = await listBooks()
+      }
       setBooks(all)
       // 恢复上次状态：上次在读就直接回到那本书那一页，在书架就停在书架
       const lastView = await kvGet<string>('lastView')
